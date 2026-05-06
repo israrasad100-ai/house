@@ -1,0 +1,63 @@
+import pandas as pd
+import numpy as np
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import OneHotEncoder, StandardScaler
+from sklearn.compose import ColumnTransformer
+from sklearn.pipeline import Pipeline
+from sklearn.linear_model import LinearRegression
+from sklearn.metrics import r2_score, mean_squared_error
+
+df = pd.read_csv("housing.csv")
+
+print("First 5 rows:\n", df.head())
+print("\nInfo:\n")
+df.info()
+print("\nSummary:\n", df.describe())
+
+df = df.drop_duplicates()
+
+num_cols = df.select_dtypes(include=["int64","float64"]).columns
+cat_cols = df.select_dtypes(include=["object"]).columns
+
+df[num_cols] = df[num_cols].fillna(df[num_cols].mean())
+df[cat_cols] = df[cat_cols].fillna(df[cat_cols].mode().iloc[0])
+
+X = df.drop("price", axis=1)
+y = df["price"]
+
+num_cols = X.select_dtypes(include=["int64","float64"]).columns
+cat_cols = X.select_dtypes(include=["object"]).columns
+
+preprocessor = ColumnTransformer([
+    ("num", StandardScaler(), num_cols),
+    ("cat", OneHotEncoder(handle_unknown="ignore"), cat_cols)
+])
+
+pipeline = Pipeline([
+    ("preprocessing", preprocessor),
+    ("model", LinearRegression())
+])
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, random_state=42
+)
+
+pipeline.fit(X_train, y_train)
+
+y_pred = pipeline.predict(X_test)
+
+print("\nModel Evaluation:")
+print("R2 Score:", r2_score(y_test, y_pred))
+print("MSE:", mean_squared_error(y_test, y_pred))
+
+model = pipeline.named_steps["model"]
+feature_names = pipeline.named_steps["preprocessing"].get_feature_names_out()
+
+importance = pd.DataFrame({
+    "Feature": feature_names,
+    "Coefficient": model.coef_
+})
+
+importance = importance.sort_values(by="Coefficient", key=abs, ascending=False)
+
+print("\nTop Important Features:\n", importance.head(10))
